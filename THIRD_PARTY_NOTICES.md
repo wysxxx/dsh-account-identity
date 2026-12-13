@@ -1,6 +1,6 @@
 # Third-party notices
 
-The local composition-lifetime guard in `lib/client.js` is adapted from DeepSeek Harness's `packages/client/ui-primitives/src/keyboard-composition.ts`. The local account menu follows the behavior documented in the same project's Menu implementation, without loading a Harness Client package at runtime.
+The local composition-lifetime guard in `lib/client.js` is adapted from DeepSeek Harness's `packages/client/ui-primitives/src/keyboard-composition.ts`. The account menu is rendered by Harness itself.
 
 Source: https://github.com/deepseek-ai/deepseek-harness
 

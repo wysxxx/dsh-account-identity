@@ -1,40 +1,36 @@
 # 账号身份 · Account Identity
 
-给 DeepSeek Harness（DSH）换一个自己想用的名字和头像。
+在 DeepSeek Harness（DSH）里单独设置昵称和头像，保留原来的账号菜单。
 
-## 为什么做这个插件
+比如，DeepSeek 账号用的是微信头像，你想在 DSH 里换一张自己喜欢的图片。用这个插件就能单独设置，其他地方的账号资料不变。
 
-DSH 目前还没有为侧边栏提供独立的昵称和头像设置，登录后会直接沿用账号资料。
+## v0.3.0 有什么变化
 
-比如，账号里用的是微信头像，而你只想在 DSH 里换张图。账号身份就是为这个需求做的：在 DSH 里单独设置显示名称和头像，不用修改 DeepSeek 账号资料。
-
-## 能做什么
-
-- **换个显示名称。** 用你喜欢的昵称替换侧边栏账号名，名称与头像可以分开设置。
-- **自己决定头像怎么裁。** 选择本地图片后，拖动、缩放并查看圆形预览，确认后再保存。
-- **随时恢复原有显示。** 暂停自定义即可切回，已经设置的名字和头像会保留，方便再次启用。
+- **沿用当前主题的账号菜单。** 自定义昵称和头像显示在原来的账号行里。设置、意见反馈、退出确认和费用卡仍由 DSH 或相应插件提供。
+- **鼠标移走，菜单自动收起。** 在账号行停留片刻就会展开。移进菜单时保持打开，离开账号行和菜单后自动收起。
+- **保留原有设置。** 昵称、头像可以单独修改。头像支持拖动、缩放和圆形预览。暂停自定义后随时可以恢复。
 
 ![账号身份设置页](https://raw.githubusercontent.com/wysxxx/dsh-account-identity/main/docs/assets/settings.png)
 
-*原生 DSH 界面示意，使用演示昵称与头像。*
+*设置页示意，使用演示昵称和头像。*
 
-## 怎么安装
+## 安装或升级
 
-1. 打开 DSH 侧边栏的 **插件** 页面，点击 **添加插件**。
-2. 将下面的安装地址粘贴到输入框中，完成安装。
-3. 确认“账号身份”已启用；如果 DSH 提示重启，按提示重启。
+需要 **DSH 0.3.0-rc.1 或更高版本**，并使用 DeepSeek 账号登录。仍在使用 DSH 0.2.x 的用户可保留 [v0.2.0](https://github.com/wysxxx/dsh-account-identity/releases/tag/v0.2.0)。
+
+1. 在 DSH 侧边栏打开 **插件 → 添加插件**。
+2. 粘贴下方安装地址，确认安装或更新。已有版本可直接升级，无需先清空昵称和头像。
+3. 确认“账号身份”已启用。如果提示重启，请重启 DSH。
 
 ```text
-https://github.com/wysxxx/dsh-account-identity/releases/download/v0.2.0/dsh-account-identity-0.2.0.tgz
+https://github.com/wysxxx/dsh-account-identity/releases/download/v0.3.0/dsh-account-identity-0.3.0.tgz
 ```
 
-安装包也可以在 [v0.2.0 发布页](https://github.com/wysxxx/dsh-account-identity/releases/tag/v0.2.0)下载。
+[下载安装包](https://github.com/wysxxx/dsh-account-identity/releases/download/v0.3.0/dsh-account-identity-0.3.0.tgz) · [更新说明与 SHA-256 校验文件](https://github.com/wysxxx/dsh-account-identity/releases/tag/v0.3.0)
 
-## 装好后在哪里使用
+## 设置昵称与头像
 
-安装完成后，**插件** 页面的已安装列表中会出现 **账号身份**。使用入口在：
-
-**左下角账号菜单 → 设置 → 账号身份**
+打开 **左下角账号菜单 → 设置 → 账号身份**。
 
 1. 填写显示名称，按 Enter 或点击输入框外保存。
 2. 点击 **选择图片**，拖动图片调整位置，再用滑块调整大小。
@@ -48,15 +44,14 @@ https://github.com/wysxxx/dsh-account-identity/releases/download/v0.2.0/dsh-acco
 
 ## 使用前了解
 
-- 适用于使用 DeepSeek 账号登录的 DSH；已在 **DSH 0.2.1-rc.3** 验证。
-- 名字和头像只改变 DSH 内的显示，不修改 DeepSeek 账号资料。
-- 图片在本地裁切，不上传原图；显示设置保存在当前 DSH profile 中。
-- 停用或卸载前，建议先在“账号身份”页暂停自定义显示。
+- 图片在本地裁切，插件不上传原图。裁切后的头像和显示设置保存在当前 DSH 配置中。
+- 自定义仅影响界面显示。原账号资料仍可能出现在其他界面、页面结构或辅助功能中。分享截图前请自行检查。
+- 在 DSH 0.3.0-rc.1 的原生界面和 Claude Style 0.23.0 上验证过菜单交互。插件依赖账号行和弹层的界面结构。DSH 更新或主题替换这些控件后，显示或悬停功能可能需要重新适配。
 
 <details>
 <summary>安装文件在哪里？</summary>
 
-以 macOS 默认 Desktop profile 为例，插件文件通常位于：
+macOS 默认 Desktop 配置通常将插件安装在下方目录。
 
 ```text
 ~/.dsh/profiles/desktop/node_modules/dsh-account-identity/
@@ -69,9 +64,11 @@ https://github.com/wysxxx/dsh-account-identity/releases/download/v0.2.0/dsh-acco
 <details>
 <summary>兼容性与已知限制</summary>
 
-如果使用第三方主题或费用插件，界面的呈现可能不同；尚未逐一验证所有主题。侧栏收起时，部分费用组件会沿用紧凑图标视图，完整金额需展开侧栏查看。
+主题如沿用原生按钮和菜单，通常可以保留原有外观。费用卡的样式和内容由相应插件决定。侧栏收起时，部分费用插件只显示紧凑图标。
 
-自定义账号入口尚未覆盖官方赠金通知栈与意见反馈入口。图片格式、数据保存、主题适配、停用恢复及开发说明见 [详细说明](https://github.com/wysxxx/dsh-account-identity/blob/main/docs/DETAILS.md)。
+从旧版升级后，插件会尝试还原旧版曾代写的 Claude Style 名称。自行改过的主题名称会保留。新版不再把昵称同步到主题配置。
+
+详见[实现方式、数据保存与已知限制](https://github.com/wysxxx/dsh-account-identity/blob/main/docs/DETAILS.md)。
 
 </details>
 
@@ -81,7 +78,7 @@ https://github.com/wysxxx/dsh-account-identity/releases/download/v0.2.0/dsh-acco
 
 Set a separate display name and avatar for the DeepSeek Harness sidebar without changing your DeepSeek account profile. Choose a local image, pan and zoom the crop, preview it, then confirm to save.
 
-Install the release package through **Plugins → Add plugin**, restart if prompted, then open **Settings → Account identity**. See [details](https://github.com/wysxxx/dsh-account-identity/blob/main/docs/DETAILS.md) for data handling, compatibility and development notes.
+Version 0.3.0 requires DSH 0.3.0-rc.1 or later. It keeps the host menu and closes it when the mouse leaves both the account row and the menu. The display override depends on the host markup. Install the release package through **Plugins → Add plugin**, restart if prompted, then open **Settings → Account identity**. See [details](https://github.com/wysxxx/dsh-account-identity/blob/main/docs/DETAILS.md) for data handling, compatibility and development notes.
 
 ## License
 

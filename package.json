@@ -1,6 +1,6 @@
 {
   "name": "dsh-account-identity",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Show a custom display name and avatar in the Harness sidebar account launcher",
   "exports": {
@@ -55,7 +55,7 @@
     "claude-style"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.3"
+    "dsh": ">=0.3.0-rc.1"
   },
   "scripts": {
     "test": "node test/regression.mjs"

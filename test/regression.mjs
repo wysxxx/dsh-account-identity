@@ -15,7 +15,6 @@ function makeForm(initial, defaults = {}) {
       writes.push({ key, value, accepted: form.allowed })
       if (!form.allowed) return false
       if (snapshot?.value?.[key] !== value) form.publish({ status: 'ready', value: { ...snapshot?.value, [key]: value } })
-      if (form.afterSet) await form.afterSet(key)
       return true
     },
     async unset(key) {
@@ -26,13 +25,12 @@ function makeForm(initial, defaults = {}) {
   }
   return form
 }
-function boot({ themeReady = true, themeName = 'Original Theme', displayName = 'Custom Name', avatarDataUrl = '', receipt = '', themeAllowed = true, identityAllowed = true, receiptGate } = {}) {
+function boot({ themeReady = true, themeName = 'Original Theme', displayName = 'Custom Name', avatarDataUrl = '', receipt = '', themeAllowed = true } = {}) {
   const defaults = { enabled: true, displayName, avatarDataUrl, themeNameState: receipt }
   const identity = makeForm({ status: 'ready', value: defaults }, { themeNameState: '' })
   const theme = makeForm(themeReady ? { status: 'ready', value: { username: themeName } } : undefined)
   const absent = makeForm(undefined)
-  identity.allowed = identityAllowed; theme.allowed = themeAllowed
-  if (receiptGate) identity.afterSet = (key) => key === 'themeNameState' ? receiptGate : undefined
+  theme.allowed = themeAllowed
   const components = [], cleanups = []
   let plugin
   const react = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
@@ -47,13 +45,6 @@ function boot({ themeReady = true, themeName = 'Original Theme', displayName = '
     effect(fn) { const stop = fn(); if (typeof stop === 'function') cleanups.push(stop) },
     locale: { register: () => () => {}, bind: () => (x) => x, getSnapshot: () => ({ active: 'en' }) },
     configForms: { get: (id) => id === 'account-identity' ? identity : id === 'ui-skin-claude-style' ? theme : absent },
-    remote: {
-      account: { getProfile: async () => ({ ok: true, value: { status: 'ready', value: {
-        name: 'Account Name', contact: 'Synthetic Contact', avatarUrl: 'https://example.invalid/original.png',
-      } } }) },
-      $on: () => () => {},
-      $stream: () => ({ async *[Symbol.asyncIterator]() { yield { value: { status: 'credential-stored' }, accept() {} } }, dispose() {} }),
-    },
     slots: { inject: (_, fn) => fn(), register: (desc, component) => { components.push({ desc, component }); return () => {} } },
   }
   plugin.apply(ctx)
@@ -61,93 +52,143 @@ function boot({ themeReady = true, themeName = 'Original Theme', displayName = '
 }
 const checks = []
 async function check(name, run) { await run(); checks.push(name); console.log('PASS ' + name) }
-await check('launcher and popup use own classes and public overlay registration', async () => {
+await check('native launcher owns all menus, account operations and notices', async () => {
   const f = boot(); await tick()
-  const row = f.components.find((x) => x.desc.name === 'settings.launcher')
-  assert.ok(row)
-  const injected = row.desc.inject()
-  const props = { wide: true, settingsShortcut: { keys: ['⌘', ','], aria: 'Meta+,' }, openSettings() {}, t: (x) => x,
-    useIdentity: (s) => s(injected.hooks.identity.getSnapshot()), useAccount: (s) => s(injected.hooks.account.getSnapshot()),
-    useThemePresence: (s) => s(injected.hooks.themePresence.getSnapshot()), account: injected.account, overlays: injected.overlays }
-  const tree = row.component(props)
-  const button = tree.props.children.find((node) => node?.type === 'button')
-  assert.ok(button); assert.equal(button.props['aria-expanded'], false)
-  assert.equal(button.props['aria-haspopup'], 'menu'); assert.equal(button.props['data-signed-out'], false)
-  assert.equal(typeof button.props.onKeyDown, 'function')
-  assert.ok(f.components.find((x) => x.desc.name === 'shell.overlay' && x.desc.id === 'account-identity-menu'))
+  assert.deepEqual(f.components.map(x => x.desc.id), ['account-identity-crop', 'account-identity'])
+  assert.equal(f.theme.writes.length, 0)
+  assert.equal(f.identity.writes.length, 0)
   await f.dispose()
 })
-await check('theme arriving after identity receives the name', async () => {
-  const f = boot({ themeReady: false }); await tick()
-  assert.equal(f.theme.writes.length, 0)
-  f.theme.publish({ status: 'ready', value: { username: 'Late Original' } }); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Custom Name'); await f.dispose()
-  assert.equal(f.theme.getSnapshot().value.username, 'Late Original')
+await check('legacy name restored only while owned', async () => {
+  const receipt = JSON.stringify({version:1, entryId:'ui-skin-claude-style', original:'old', applied:'alias'})
+  for (const themeName of ['alias','independent']) {
+    const f = boot({receipt, themeName}); await tick()
+    assert.equal(f.theme.getSnapshot().value.username, themeName === 'alias' ? 'old' : 'independent')
+    assert.equal(f.identity.getSnapshot().value.themeNameState, '')
+    await f.identity.set('displayName', 'other')
+    assert.equal(f.theme.writes.length, themeName === 'alias' ? 1 : 0)
+    await f.dispose()
+  }
 })
-await check('refused theme write retries on a later update', async () => {
-  const f = boot({ themeAllowed: false }); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Original Theme')
-  f.theme.allowed = true; f.theme.publish(f.theme.getSnapshot()); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Custom Name'); await f.dispose()
+await check('pending or refused legacy restore preserves receipt', async () => {
+  const receipt = JSON.stringify({version:1, entryId:'ui-skin-claude-style', original:'old', applied:'alias'})
+  const f = boot({receipt, themeReady:false, themeAllowed:false}); await tick()
+  assert.equal(f.identity.getSnapshot().value.themeNameState, receipt)
+  f.theme.publish({status:'ready',value:{username:'alias'}}); await tick()
+  assert.equal(f.identity.getSnapshot().value.themeNameState, receipt)
+  f.theme.allowed = true
+  f.theme.publish({status:'ready',value:{username:'alias'}}); await tick()
+  assert.equal(f.theme.getSnapshot().value.username,'old')
+  assert.equal(f.identity.getSnapshot().value.themeNameState,'')
+  await f.dispose()
 })
-await check('avatar-only customization leaves theme username untouched', async () => {
-  const f = boot({ displayName: '', avatarDataUrl: 'synthetic-image' }); await tick()
-  assert.equal(f.theme.writes.length, 0); await f.dispose()
-})
-await check('pause restores original username and resume reapplies custom name', async () => {
-  const f = boot(); await tick(); await f.identity.set('enabled', false); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Original Theme')
-  assert.equal(f.identity.getSnapshot().value.themeNameState, '')
-  await f.identity.set('enabled', true); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Custom Name'); await f.dispose()
-})
-await check('saved ownership receipt survives a fresh plugin load', async () => {
-  const receipt = JSON.stringify({ version: 1, entryId: 'ui-skin-claude-style', original: 'Before Plugin', applied: 'Custom Name', previous: 'Before Plugin' })
-  const f = boot({ themeName: 'Custom Name', receipt }); await tick()
-  await f.identity.set('enabled', false); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Before Plugin'); await f.dispose()
-})
-await check('independent theme edit becomes the value restored on pause', async () => {
-  const f = boot(); await tick(); await f.theme.set('username', 'New User Preference'); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Custom Name')
-  await f.identity.set('enabled', false); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'New User Preference'); await f.dispose()
-})
-await check('theme edit during receipt persistence is preserved for later restore', async () => {
-  let release
-  const receiptGate = new Promise((r) => { release = r })
-  const f = boot({ receiptGate }); await tick()
-  await f.theme.set('username', 'Concurrent Preference')
-  release(); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Custom Name')
-  await f.identity.set('enabled', false); await tick()
-  assert.equal(f.theme.getSnapshot().value.username, 'Concurrent Preference'); await f.dispose()
-})
-await check('ownership must be saved before another plugin is changed', async () => {
-  const f = boot({ identityAllowed: false }); await tick()
-  assert.equal(f.theme.writes.length, 0); await f.dispose()
-})
-await check('changing only name keeps original account avatar', async () => {
-  const f = boot({ avatarDataUrl: '' }); await tick()
-  const row = f.components.find((x) => x.desc.name === 'settings.launcher'), injected = row.desc.inject()
-  const tree = row.component({ wide: true, openSettings() {}, t: (x) => x, account: injected.account, overlays: injected.overlays,
-    useIdentity: (s) => s(injected.hooks.identity.getSnapshot()), useAccount: (s) => s(injected.hooks.account.getSnapshot()),
-    useThemePresence: (s) => s(injected.hooks.themePresence.getSnapshot()) })
-  const button = tree.props.children.find((x) => x?.type === 'button')
-  const picture = button.props.children[0].props.children[0]
-  assert.equal(picture.props.src, 'https://example.invalid/original.png'); await f.dispose()
+await check('no sync into a theme on name, image, pause, resume or disposal', async () => {
+  const f = boot(); await tick()
+  for (const [k,v] of [['displayName','new'],['enabled',false],['enabled',true],['avatarDataUrl','data:image/png;base64,abcd']]) await f.identity.set(k,v)
+  await f.dispose()
+  assert.equal(f.theme.writes.length,0)
 })
 await check('runtime dependency and styling contract excludes host internals', async () => {
   assert.deepEqual([...source.matchAll(/require\('([^']+)'\)/g)].map((x) => x[1]), ['react'])
   assert.doesNotMatch(source, /createPortal|document\.body\.append|hjANda_|--dsw-(?!alias-)/)
   assert.doesNotMatch(source, /(?:background|color):(?:#|rgba?\()/)
-  assert.match(source, /role: 'presentation'/)
-  assert.match(source, /'aria-keyshortcuts': settingsShortcut\?\.aria/)
+  assert.doesNotMatch(source, /settings\.launcher|remote\.account|LauncherMenu|SignOutDialog/)
+})
+
+// A deterministic clock lets these tests cross the trigger/menu gap without sleeping.
+function hoverFixture() {
+  const timers = new Set()
+  const flush = () => {
+    for (const fn of [...timers]) if (timers.delete(fn)) fn()
+  }
+  class Element {
+    listeners = new Map()
+    hovering = false
+    isConnected = true
+    addEventListener(type, listener, { signal }) {
+      this.listeners.set(type, listener)
+      signal.addEventListener('abort', () => this.listeners.delete(type))
+    }
+    emit(type, event) { this.listeners.get(type)?.(event) }
+    contains(target) { return target === this }
+    matches(selector) { return !selector.endsWith(':hover') || this.hovering }
+  }
+  const doc = new Element(), button = new Element(), menu = new Element(), other = new Element()
+  let open = false, unrelated = false, closes = 0
+  const style = (key, value) => ({ getPropertyValue: name => name === key ? value : '' })
+  button.getAttribute = key => key === 'aria-expanded' ? String(open) : null
+  button.hasAttribute = () => false
+  button.parentElement = { style: style('anchor-name', '--account') }
+  button.click = () => { open = !open }
+  menu.style = style('position-anchor', '--account')
+  other.style = style('position-anchor', '--other')
+  other.dispatchEvent = () => assert.fail('Unrelated menu received an event')
+  menu.dispatchEvent = event => {
+    assert.equal(event.key, 'Escape')
+    closes++
+    open = false
+  }
+  doc.querySelectorAll = () => unrelated ? [other] : [other, menu]
+  doc.querySelector = () => null
+  let bind
+  const moduleLoader = { load(row) { bind = row.factory(() => ({})).bindHover } }
+  const win = Object.assign(new Element(), { __ModuleLoader__: moduleLoader })
+  vm.runInNewContext(source.replace('module.exports = { apply, inject }', 'module.exports = { bindHover }'), {
+    window: win, document: doc, Node: Element, AbortController,
+    KeyboardEvent: class { constructor(type, options) { this.key = options.key } },
+    setTimeout(fn) { timers.add(fn); return fn },
+    clearTimeout(fn) { timers.delete(fn) },
+  }, { timeout: 1000 })
+  const stop = bind(button)
+  return {
+    button, menu, stop, flush,
+    enter(pointerType = 'mouse') {
+      button.hovering = true
+      button.emit('pointerenter', { pointerType, buttons: 0 })
+    },
+    leave(target) {
+      target.hovering = false
+      doc.emit('pointerout', { target, relatedTarget: null })
+    },
+    intoMenu() { menu.hovering = true; doc.emit('pointerover', { target: menu }) },
+    keyboard() { doc.emit('keydown', { target: menu }) },
+    detachPopup() { unrelated = true },
+    get open() { return open },
+    get closes() { return closes },
+  }
+}
+await check('hover crosses the gap, stays open in the menu and closes once outside', () => {
+  const f = hoverFixture()
+  f.enter(); f.flush(); assert.equal(f.open, true)
+  f.leave(f.button); f.intoMenu(); f.flush(); assert.equal(f.open, true)
+  f.leave(f.menu); f.flush(); assert.equal(f.open, false); assert.equal(f.closes, 1)
+  f.stop()
+})
+await check('direct exit dismisses the popup and rapid re-entry cancels dismissal', () => {
+  const f = hoverFixture()
+  f.enter(); f.flush(); f.leave(f.button); f.enter(); f.flush()
+  assert.equal(f.open, true)
+  f.leave(f.button); f.flush(); assert.equal(f.open, false)
+  f.stop()
+})
+await check('touch, keyboard interaction and unrelated popups stay with the host', () => {
+  for (const action of ['keyboard', 'detachPopup']) {
+    const f = hoverFixture()
+    f.enter('touch'); f.flush(); assert.equal(f.open, false)
+    f.enter(); f.flush(); assert.equal(f.open, true)
+    f[action](); f.leave(f.button); f.flush(); assert.equal(f.closes, 0)
+    f.stop()
+  }
+})
+await check('dispose cancels an outstanding hover and releases listeners', () => {
+  const f = hoverFixture()
+  f.enter(); f.stop(); f.flush(); f.enter(); f.flush()
+  assert.equal(f.open, false)
 })
 
 // Pure event-lifetime and geometry tests supplement, rather than emulate, the real-browser suite.
 let helpers
-vm.runInNewContext(source.replace('module.exports = { apply, inject }', 'module.exports = { menuPosition, positionInSurface, observeComposition, cropRect, createOverlayStore, loadAvatar, encodeAvatar }'), {
+vm.runInNewContext(source.replace('module.exports = { apply, inject }', 'module.exports = { observeComposition, cropRect, createOverlayStore, loadAvatar, encodeAvatar }'), {
   window: { __ModuleLoader__: { load: (row) => { helpers = row.factory((id) => {
     assert.equal(id, 'react'); return {}
   }) } } }, Set, Date, Boolean, Error,
@@ -171,33 +212,6 @@ await check('composition closing key is protected once, then released', async ()
   guard.dispose(); target.dispatchEvent(new Event('compositionstart'))
   assert.equal(guard.guards({ keyCode: 27 }), false)
 })
-await check('menu placement flips below near the top and stays within viewport', async () => {
-  const anchor = { top: 10, bottom: 46, left: 980, width: 30 }
-  const position = helpers.menuPosition(anchor, { width: 220, height: 300 }, 1024, 768)
-  assert.ok(position.top > anchor.bottom)
-  assert.ok(position.left + position.minWidth <= 1024 - 12)
-  assert.ok(position.top + 300 <= 768 - 12)
-})
-await check('short viewport constrains menu height above its anchor', async () => {
-  const anchor = { top: 74, bottom: 110, left: 6, width: 280 }
-  const position = helpers.menuPosition(anchor, { width: 300, height: 300 }, 320, 120)
-  assert.ok(position.top >= 12); assert.ok(position.maxHeight <= anchor.top - 12)
-  assert.ok(position.left >= 12); assert.ok(position.maxWidth <= 296)
-})
-await check('inherited zoom is converted once into overlay CSS units', async () => {
-  const width = 1382, height = 804
-  for (const zoom of [.75, 1, 1.5, 2]) {
-    const popup = { width: 220 * zoom, height: 76 * zoom }
-    const anchor = { left: 15, top: 735, bottom: 789, width: 244 }
-    const surface = { left: 0, top: 0, width, height }
-    const position = helpers.positionInSurface(anchor, popup, surface, width / zoom, height / zoom, width, height)
-    assert.ok(position.top * zoom >= 0)
-    assert.ok(position.top * zoom + Math.min(popup.height, position.maxHeight * zoom) <= height)
-    assert.ok(position.left * zoom + position.minWidth * zoom <= width)
-    assert.ok(position.top * zoom < anchor.top)
-  }
-})
-
 await check('crop begins centred and preserves the selected off-centre subject', async () => {
   const first = helpers.cropRect(3200, 1800, { zoom: 1 })
   assert.equal(first.x, 700); assert.equal(first.y, 0); assert.equal(first.edge, 1800)
@@ -224,7 +238,7 @@ await check('independent overlay owners cannot erase another active surface', as
 await check('switch and avatar masks declare real round corners and border-box thumb', async () => {
   assert.match(source,/switchThumb\{box-sizing:border-box;/)
   assert.match(source,/switchTrack\{[^']*corner-shape:round/)
-  assert.match(source,/__avatar\{[^']*corner-shape:round/)
+  assert.match(source,/__preview\{[^']*corner-shape:round/)
   assert.match(source,/__picture\{[^']*corner-shape:round/)
   assert.match(source,/root\.showModal\(\)/)
 })
@@ -265,4 +279,4 @@ await check('export uses chosen off-centre square and exactly 128 pixels', async
   assert.equal(result,'data:image/png;synthetic');assert.equal(canvas.width,128);assert.equal(canvas.height,128)
   assert.deepEqual(args,[bitmap,400,200,600,600,0,0,128,128])
 })
-console.log(JSON.stringify({passed:checks.length,failed:0,scope:'state, compliance, crop geometry, decode ownership and export contract; browser pixel validation separate'}))
+console.log(JSON.stringify({passed:checks.length,failed:0,scope:'state, hover, menu ownership, crop geometry, decode ownership and export contract; browser pixel validation separate'}))
